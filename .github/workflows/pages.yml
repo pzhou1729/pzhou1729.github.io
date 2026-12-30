@@ -1,0 +1,49 @@
+# Publishes the site to GitHub Pages using the self-hosted runner on Phillip's Mac
+# (label "pages-mac"), because GitHub-hosted runners stopped picking up jobs for
+# this account in Dec 2026. Start the runner with: cd ~/actions-runner && ./run.sh
+#
+# To go back to GitHub's machines later: change runs-on to ubuntu-latest, or
+# delete this file and set Settings -> Pages -> Source to "Deploy from a branch".
+
+name: Deploy site
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, pages-mac]
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # Plain HTML site: no build step, just package the files.
+      # (macOS tar works here; actions/upload-pages-artifact needs GNU tar.)
+      - name: Package site
+        env:
+          COPYFILE_DISABLE: "1"  # keep macOS ._ metadata files out of the archive
+        run: |
+          tar --exclude .git --exclude .github -cf "$RUNNER_TEMP/artifact.tar" -C "$GITHUB_WORKSPACE" .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: github-pages
+          path: ${{ runner.temp }}/artifact.tar
+          retention-days: 1
+          if-no-files-found: error
+
+      - id: deployment
+        uses: actions/deploy-pages@v4
